@@ -1,4 +1,4 @@
-import { type Equal, sql } from '@metamorph/drizzle-orm';
+import { type Equal, type HasGenerated, sql } from '@metamorph/drizzle-orm';
 import {
 	customType,
 	integer,
@@ -13,7 +13,7 @@ import {
 	text,
 } from '@metamorph/drizzle-orm/pg-core';
 import type { TopLevelCondition } from 'json-rules-engine';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 import { z } from 'zod/v4';
 import { jsonSchema } from '~/column.ts';
 import { CONSTANTS } from '~/constants.ts';
@@ -202,6 +202,59 @@ test('nullability - insert', (t) => {
 		c7: integerSchema.optional(),
 	});
 	expectSchemaShape(t, expected).from(result);
+});
+
+test('nullability - insert - generated column', () => {
+	// Builders only produce `generated.type: 'always'` (such columns are excluded from insert schemas),
+	// so a `byDefault` generated column has to be configured by hand.
+	const builder = integer().notNull();
+	(builder as any).config.generated = { as: sql`1`, type: 'byDefault', mode: 'stored' };
+	const generatedByDefault = builder as unknown as HasGenerated<typeof builder, { type: 'byDefault' }>;
+
+	const table = pgTable('test', {
+		id: integer().notNull(),
+		generated: generatedByDefault,
+		always: integer().generatedAlwaysAs(1),
+	});
+
+	const result = createInsertSchema(table);
+
+	// `always` generated columns are still left out, `byDefault` generated ones become optional
+	expect(Object.keys(result.shape)).toStrictEqual(['id', 'generated']);
+	expect(result.safeParse({ id: 1 }).success).toBe(true);
+	expect(result.safeParse({ id: 1, generated: 2 }).success).toBe(true);
+	expect(result.safeParse({ id: 1, generated: 'a' }).success).toBe(false);
+	// not nullable: only a notNull generated column gets `.optional()`
+	expect(result.safeParse({ id: 1, generated: null }).success).toBe(false);
+	expect(result.safeParse({ generated: 2 }).success).toBe(false);
+
+	const expected = z.object({
+		id: integerSchema,
+		generated: integerSchema.optional(),
+	});
+	Expect<Equal<typeof result, typeof expected>>();
+});
+
+test('nullability - insert - generated column without default (types)', () => {
+	const builder = integer().notNull();
+	(builder as any).config.generated = { as: sql`1`, type: 'byDefault', mode: 'stored' };
+	type Generated = HasGenerated<typeof builder, { type: 'byDefault' }>;
+	// `HasGenerated` also marks the column as having a default, drop it to check the `generated` branch alone
+	type WithoutDefault = Omit<Generated, '_'> & { _: Omit<Generated['_'], 'hasDefault'> & { hasDefault: false } };
+
+	const table = pgTable('test', {
+		id: integer().notNull(),
+		generated: builder as unknown as WithoutDefault,
+	});
+
+	const result = createInsertSchema(table);
+	const expected = z.object({
+		id: integerSchema,
+		generated: integerSchema.optional(),
+	});
+	Expect<Equal<(typeof table)['generated']['_']['hasDefault'], false>>();
+	Expect<Equal<typeof result, typeof expected>>();
+	expect(result.safeParse({ id: 1 }).success).toBe(true);
 });
 
 test('nullability - update', (t) => {

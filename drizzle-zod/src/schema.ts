@@ -81,7 +81,7 @@ const selectConditions: Conditions = {
 
 const insertConditions: Conditions = {
 	never: (column) => column?.generated?.type === 'always' || column?.generatedIdentity?.type === 'always',
-	optional: (column) => !column.notNull || (column.notNull && column.hasDefault),
+	optional: (column) => !column.notNull || column.hasDefault || !!column.generated,
 	nullable: (column) => !column.notNull,
 };
 

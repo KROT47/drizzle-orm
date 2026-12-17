@@ -83,7 +83,8 @@ type HandleInsertColumn<
 	TSchema extends z.ZodType,
 	TColumn extends Column,
 > = TColumn['_']['notNull'] extends true ? TColumn['_']['hasDefault'] extends true ? z.ZodOptional<TSchema>
-	: TSchema
+	: TColumn['_']['generated'] extends undefined ? TSchema
+	: z.ZodOptional<TSchema>
 	: z.ZodOptional<z.ZodNullable<TSchema>>;
 
 type HandleUpdateColumn<
