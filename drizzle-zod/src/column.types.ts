@@ -1,4 +1,4 @@
-import type { Assume, Column } from 'drizzle-orm';
+import type { Assume, Column } from '@metamorph/drizzle-orm';
 import type { z } from 'zod/v4';
 import type { IsEnumDefined, IsNever, Json } from './utils.ts';
 
